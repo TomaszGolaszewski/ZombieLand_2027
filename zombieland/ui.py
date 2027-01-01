@@ -1,0 +1,62 @@
+"""Simple UI widgets."""
+from __future__ import annotations
+
+from collections.abc import Callable
+from functools import lru_cache
+
+import pygame
+
+from zombieland import config
+
+
+@lru_cache(maxsize=None)
+def _font(size: int) -> pygame.font.Font:
+    return pygame.font.Font(None, size)
+
+
+def draw_text(
+    screen: pygame.Surface,
+    text: str,
+    center: tuple[int, int],
+    size: int = config.FONT_SIZE,
+    color: tuple[int, int, int] = config.COLOR_TEXT,
+) -> None:
+    surface = _font(size).render(text, True, color)
+    screen.blit(surface, surface.get_rect(center=center))
+
+
+class ButtonList:
+    """A centred column of buttons; the mouse wheel scrolls it when it doesn't fit."""
+
+    def __init__(self, items: list[tuple[str, Callable[[], None]]]) -> None:
+        self.items = items
+        self._first = 0
+        self._visible: list[tuple[pygame.Rect, str, Callable[[], None]]] = []
+
+    def handle_event(self, event: pygame.event.Event) -> None:
+        if event.type == pygame.MOUSEWHEEL:
+            self._first -= event.y  # draw() keeps it in range
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT:
+            for rect, _, action in self._visible:
+                if rect.collidepoint(event.pos):
+                    action()
+                    return
+
+    def draw(self, screen: pygame.Surface) -> None:
+        width, height = screen.get_size()
+        pitch = config.BUTTON_HEIGHT + config.BUTTON_GAP
+        fitting = max((height - config.MENU_TOP) // pitch, 1)
+        self._first = max(min(self._first, len(self.items) - fitting), 0)
+        self._visible = []
+        for index, (label, action) in enumerate(self.items[self._first : self._first + fitting]):
+            rect = pygame.Rect(
+                (width - config.BUTTON_WIDTH) // 2,
+                config.MENU_TOP + index * pitch,
+                config.BUTTON_WIDTH,
+                config.BUTTON_HEIGHT,
+            )
+            self._visible.append((rect, label, action))
+            hovered = rect.collidepoint(pygame.mouse.get_pos())
+            color = config.COLOR_BUTTON_HOVER if hovered else config.COLOR_BUTTON
+            pygame.draw.rect(screen, color, rect)
+            draw_text(screen, label, rect.center)
