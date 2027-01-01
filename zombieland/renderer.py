@@ -9,6 +9,7 @@ import pygame
 
 from zombieland import config
 from zombieland.camera import Camera
+from zombieland.combat import Bullets
 from zombieland.tilemap import TILE_TYPES
 from zombieland.units import CIVIL, SOLDER, ZOMBIE, Units
 
@@ -128,3 +129,13 @@ def draw_units(
         ],
         doreturn=False,
     )
+
+
+def draw_bullets(screen: pygame.Surface, camera: Camera, bullets: Bullets, alpha: float) -> None:
+    """Draw the bullets between their previous and current positions."""
+    size = max(round(camera.zoom), config.BULLET_SCREEN_SIZE)
+    positions = bullets.previous + (bullets.position - bullets.previous) * alpha
+    corners = positions * camera.zoom + camera.offset - size / 2
+    surface = _square(size, config.COLOR_BULLET)
+    corners = np.round(corners).astype(int).tolist()
+    screen.blits([(surface, corner) for corner in corners], doreturn=False)

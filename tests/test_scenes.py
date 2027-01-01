@@ -223,3 +223,21 @@ def test_pause_stops_the_time():
     manager.top.handle_event(space)
     manager.top.update(0.1)
     assert manager.top.simulation.time > 0
+
+
+def test_hud_shows_unit_counts_and_spawn_rate(monkeypatch):
+    manager = start_from_menu("Play")
+    simulation = manager.top.simulation
+    simulation.units.type[:3] = ZOMBIE  # three of the soldiers, who are added first
+    simulation._steps = 120 * config.SIM_TICK_RATE
+    shown = []
+    monkeypatch.setattr(
+        "zombieland.scenes.game.draw_hud_lines", lambda screen, lines: shown.extend(lines)
+    )
+    manager.top.draw(pygame.display.get_surface())
+    assert shown == [
+        ("Zombies: 3", config.COLOR_ZOMBIE),
+        ("Soldiers: 7", config.COLOR_SOLDER),
+        ("Civilians: 10", config.COLOR_CIVIL),
+        ("Spawn rate: 2.00 zombies/s", config.COLOR_TEXT),
+    ]

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3] - 2027-01-01
+
+### Added
+
+- Added automatic shooting, with soldiers targeting the nearest visible zombie within range.
+- Added bullets that kill zombies in one hit, pass through humans and over water, but are blocked by buildings.
+- Added on-screen counters for zombies, soldiers, and civilians, along with the current zombie spawn rate.
+
 ## [0.1.2] - 2027-01-01
 
 ### Added

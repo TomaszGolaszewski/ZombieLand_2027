@@ -227,7 +227,8 @@ def test_contact_converts_and_clears_selection_and_orders():
     assert not simulation.over
 
 
-def test_a_whole_game_ends_and_time_stops():
+def test_a_whole_game_ends_and_time_stops(monkeypatch):
+    monkeypatch.setattr(config, "ZOMBIE_SPAWN_RATE", 20)  # enough to beat the soldiers soon
     simulation = Simulation(MAP_1, np.random.default_rng(0))
     steps = 0
     while not simulation.over:

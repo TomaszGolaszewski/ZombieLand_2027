@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from zombieland import config
+from zombieland.combat import Bullets, choose_targets
 from zombieland.pathfinding import (
     FlowField,
     distance_field,
@@ -16,7 +17,13 @@ from zombieland.pathfinding import (
 )
 from zombieland.spatial import nearest, separation, touching
 from zombieland.spawner import ZombieSpawner, spawn_humans
-from zombieland.tilemap import squares_are_free, tile_centres, tiles_at, walkable_mask
+from zombieland.tilemap import (
+    blocks_bullets_mask,
+    squares_are_free,
+    tile_centres,
+    tiles_at,
+    walkable_mask,
+)
 from zombieland.units import CIVIL, SOLDER, ZOMBIE, Units
 
 STEP = 1 / config.SIM_TICK_RATE
@@ -41,12 +48,14 @@ class MoveOrder:
 
 
 class Simulation:
-    """The state of one game: time, units, selection and orders."""
+    """The state of one game: time, units, bullets, selection and orders."""
 
     def __init__(self, tiles: np.ndarray, rng: np.random.Generator) -> None:
         """Raises SpawnError if the starting units don't fit on the map."""
         self.walkable = walkable_mask(tiles)
+        self._blocks_bullets = blocks_bullets_mask(tiles)
         self.units = Units()
+        self.bullets = Bullets()
         spawn_humans(tiles, self.units, rng)
         self.selection = np.empty(0, dtype=np.int64)  # ids of the selected soldiers
         self.orders: list[MoveOrder] = []
@@ -81,7 +90,7 @@ class Simulation:
             self.step()
 
     def step(self) -> None:
-        """Advance by one fixed step: soldiers, then zombies, then conversion of those touched."""
+        """Advance by one fixed step: everyone moves, bullets kill, zombies convert, soldiers fire."""
         units = self.units
         units.previous[: units.count] = units.position[: units.count]
         self._move_directly()
@@ -94,7 +103,9 @@ class Simulation:
             self._spawner.use_field(self._flow.field)
         self._move_zombies()
         self._spawner.spawn(units, self.time, STEP, self._rng)
+        self._advance_bullets()
         self._convert_touched()
+        self._shoot()
         self._steps += 1
 
     # Selection
@@ -154,6 +165,10 @@ class Simulation:
     def _humans(self) -> np.ndarray:
         """Current indices of all soldiers and civilians."""
         return np.flatnonzero(self.units.type[: self.units.count] != ZOMBIE)
+
+    def _zombies(self) -> np.ndarray:
+        """Current indices of all zombies."""
+        return np.flatnonzero(self.units.type[: self.units.count] == ZOMBIE)
 
     def _human_tiles(self) -> np.ndarray:
         """[row, col] of the tile under each human."""
@@ -226,7 +241,7 @@ class Simulation:
 
     def _move_zombies(self) -> None:
         """Move zombies towards their nearest human, keeping the crowd loose."""
-        zombies = np.flatnonzero(self.units.type[: self.units.count] == ZOMBIE)
+        zombies = self._zombies()
         if not len(zombies):
             return
         position = self.units.position[zombies]
@@ -264,10 +279,45 @@ class Simulation:
         goals[chasing[direct]] = humans[prey[direct]]
         return goals
 
+    def _advance_bullets(self) -> None:
+        """Move the bullets and remove the zombies they hit."""
+        if not len(self.bullets.position):
+            return
+        zombies = self._zombies()
+        hit = self.bullets.advance(self._blocks_bullets, self.units.position[zombies], STEP)
+        self.units.remove(self.units.id[zombies[hit]])
+
+    def _shoot(self) -> None:
+        """Let every soldier who is ready fire at the nearest zombie they can see."""
+        units = self.units
+        soldiers = self._soldiers()
+        ready = soldiers[units.cooldown[soldiers] <= 1e-9]  # allows for rounding errors
+        if len(ready):
+            self._fire(ready)
+        cooling = soldiers[units.cooldown[soldiers] > 0]
+        units.cooldown[cooling] -= STEP
+
+    def _fire(self, ready: np.ndarray) -> None:
+        """Shoot with the soldiers at these indices, if they have a target."""
+        units = self.units
+        zombies = self._zombies()
+        firing, targets = choose_targets(
+            self._blocks_bullets,
+            units.position[ready],
+            units.position[zombies],
+            config.SOLDER_RANGE,
+        )
+        shooters = ready[firing]
+        self.bullets.fire(units.position[shooters], units.position[zombies[targets]])
+        # Time overdue counts towards the next shot, but waiting for a target doesn't.
+        overdue = units.cooldown[shooters]
+        units.cooldown[ready] = 0
+        units.cooldown[shooters] = overdue + 1 / config.SOLDER_FIRE_RATE
+
     def _convert_touched(self) -> None:
         """Turn every human in contact with a zombie into a zombie."""
         units = self.units
-        zombies = np.flatnonzero(units.type[: units.count] == ZOMBIE)
+        zombies = self._zombies()
         humans = self._humans()
         touched = touching(units.position[humans], units.position[zombies], config.UNIT_SIZE)
         converted = humans[touched]

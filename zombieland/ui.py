@@ -28,6 +28,17 @@ def draw_text(
     screen.blit(surface, surface.get_rect(center=center))
 
 
+def draw_hud_lines(
+    screen: pygame.Surface, lines: list[tuple[str, tuple[int, int, int]]]
+) -> None:
+    """Draw (text, colour) lines in the top left corner, readable on any map."""
+    y = config.HUD_MARGIN
+    for text, color in lines:
+        surface = _font(config.FONT_SIZE).render(text, True, color, config.COLOR_HUD_BACKGROUND)
+        screen.blit(surface, (config.HUD_MARGIN, y))
+        y += surface.get_height()
+
+
 def format_time(seconds: float) -> str:
     """Minutes, seconds and tenths, e.g. 12:05.3."""
     tenths = int(seconds * 10 + 1e-6)  # the margin hides rounding errors such as 0.29999

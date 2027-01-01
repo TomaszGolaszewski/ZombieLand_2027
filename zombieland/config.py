@@ -19,7 +19,7 @@ UNITS_NUMBER_CIVIL = 10
 CIVIL_SPAWN_RADIUS_MIN = 0
 CIVIL_SPAWN_RADIUS_MAX = 50
 ZOMBIE_SPAWN_RATE = 1  # zombies/s at game start
-ZOMBIE_SPAWN_RATE_GROWTH = 0.5  # zombies/s added every minute
+ZOMBIE_SPAWN_RATE_GROWTH = 1 / 60  # zombies/s added every second: 1 more every 2 minutes
 SEPARATION_SPEED = 2
 SEPARATION_MAX_NEIGHBOURS = 8  # per unit and grid row; keeps very dense crowds cheap
 
@@ -59,6 +59,7 @@ CHUNK_CACHE_PIXELS = 32_000_000  # about 128 MB at 32 bits per pixel
 
 # Units and selection, screen px
 UNIT_MIN_SCREEN_SIZE = 2
+BULLET_SCREEN_SIZE = 2
 SELECTION_MARKER_MARGIN = 2
 SELECTION_CLICK_RADIUS = 8
 DRAG_THRESHOLD = 5  # a shorter LMB drag counts as a click
@@ -72,6 +73,7 @@ COLOR_BUILDING = (180, 180, 180)
 COLOR_SOLDER = (230, 40, 40)
 COLOR_CIVIL = (255, 255, 255)
 COLOR_ZOMBIE = (57, 255, 20)
+COLOR_BULLET = (255, 240, 150)
 COLOR_SELECTION = (255, 220, 0)
 COLOR_MENU_BACKGROUND = (25, 25, 30)
 COLOR_TEXT = (235, 235, 235)
@@ -91,6 +93,7 @@ MENU_TITLE_Y = 90
 MENU_MESSAGE_Y = 150
 MENU_TOP = 190
 HUD_Y = 24
+HUD_MARGIN = 12
 HUD_PAUSE_Y = 60
 RECORDS_TOP = 340
 RECORDS_ROW_HEIGHT = 34

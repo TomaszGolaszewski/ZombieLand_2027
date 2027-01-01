@@ -88,7 +88,7 @@ No magic numbers in code. Distances are world pixels, times are seconds.
 | `UNITS_NUMBER_CIVIL` | 10 | civilians at start |
 | `CIVIL_SPAWN_RADIUS_MIN` / `_MAX` | 0 / 50 | radius from map centre, px |
 | `ZOMBIE_SPAWN_RATE` | 1 | zombies/s at game start |
-| `ZOMBIE_SPAWN_RATE_GROWTH` | 0.5 [A] | added to the spawn rate every minute, zombies/s |
+| `ZOMBIE_SPAWN_RATE_GROWTH` | 1/120 [A] | added to the spawn rate every second, zombies/s |
 | `SOLDER_RANGE` | 80 [A] | firing range, px |
 | `SOLDER_FIRE_RATE` | 1 [A] | shots/s |
 | `BULLET_SPEED` | 200 [A] | px/s |
@@ -157,7 +157,7 @@ Common rules:
 
 ### Zombie (`ZOMBIE`), neon green
 - Spawns randomly on walkable map-edge tiles from which humans are reachable.
-- Spawning keeps accelerating: `rate(t) = ZOMBIE_SPAWN_RATE + ZOMBIE_SPAWN_RATE_GROWTH * t / 60`, with `t` in seconds [A: linear growth]. Use an accumulator, so fractions carry over and several zombies can spawn in one step. There is no cap on zombie count [A].
+- Spawning keeps accelerating: `rate(t) = ZOMBIE_SPAWN_RATE + ZOMBIE_SPAWN_RATE_GROWTH * t`, with `t` in seconds [A: linear growth]. Use an accumulator, so fractions carry over and several zombies can spawn in one step. There is no cap on zombie count [A].
 - Moves towards the nearest soldier or civilian, avoiding obstacles. "Nearest" means shortest path, not straight line [A].
 - Dies from a single bullet. There is no HP; the bullet is used up by the hit [A].
 - Touching a soldier or civilian (squares in contact) turns them into a zombie on the spot. A converted soldier loses its selection and orders.

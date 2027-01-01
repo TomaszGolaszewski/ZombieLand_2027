@@ -9,11 +9,13 @@ import pygame
 from zombieland import config
 from zombieland.camera import Camera
 from zombieland.records import map_key
-from zombieland.renderer import MapRenderer, draw_units
+from zombieland.renderer import MapRenderer, draw_bullets, draw_units
 from zombieland.scenes.base import Scene
 from zombieland.scenes.game_over import GameOverScene
 from zombieland.simulation import Simulation
-from zombieland.ui import draw_text, format_time
+from zombieland.spawner import spawn_rate
+from zombieland.ui import draw_hud_lines, draw_text, format_time
+from zombieland.units import CIVIL, SOLDER, ZOMBIE
 
 
 class GameScene(Scene):
@@ -80,16 +82,27 @@ class GameScene(Scene):
             )
 
     def draw(self, screen: pygame.Surface) -> None:
-        """Draw the map, the units, the selection box and the running time."""
+        """Draw the map, units, bullets, the selection box and the HUD."""
         self.camera.viewport = screen.get_size()
         self.renderer.draw(screen, self.camera)
         simulation = self.simulation
         draw_units(
             screen, self.camera, simulation.units, simulation.selection, simulation.alpha
         )
+        draw_bullets(screen, self.camera, simulation.bullets, simulation.alpha)
         box = self._selection_box(pygame.mouse.get_pos())
         if box:
             pygame.draw.rect(screen, config.COLOR_SELECTION, box, 1)
+        units = simulation.units
+        draw_hud_lines(
+            screen,
+            [
+                (f"Zombies: {units.count_of(ZOMBIE)}", config.COLOR_ZOMBIE),
+                (f"Soldiers: {units.count_of(SOLDER)}", config.COLOR_SOLDER),
+                (f"Civilians: {units.count_of(CIVIL)}", config.COLOR_CIVIL),
+                (f"Spawn rate: {spawn_rate(simulation.time):.2f} zombies/s", config.COLOR_TEXT),
+            ],
+        )
         middle = screen.get_width() // 2
         background = config.COLOR_HUD_BACKGROUND
         time = format_time(simulation.time)

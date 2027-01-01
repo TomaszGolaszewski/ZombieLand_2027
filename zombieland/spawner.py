@@ -87,4 +87,4 @@ class ZombieSpawner:
 
 def spawn_rate(time: float) -> float:
     """Zombies per second after `time` seconds of the game."""
-    return config.ZOMBIE_SPAWN_RATE + config.ZOMBIE_SPAWN_RATE_GROWTH * time / 60
+    return config.ZOMBIE_SPAWN_RATE + config.ZOMBIE_SPAWN_RATE_GROWTH * time
