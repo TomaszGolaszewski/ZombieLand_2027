@@ -8,6 +8,8 @@ from zombieland.spawner import SpawnError
 from zombieland.tilemap import load_map, squares_are_free, walkable_mask
 from zombieland.units import CIVIL, SOLDER
 
+pytestmark = pytest.mark.usefixtures("no_spawning")
+
 MAP_1 = load_map(config.MAPS_DIR / "map_1.txt")
 
 
@@ -160,10 +162,12 @@ def test_ordered_soldiers_arrive_and_spread_out(seed):
         if not simulation.orders:
             break
     assert not simulation.orders
+    for _ in range(3 * config.SIM_TICK_RATE):  # those pushed by passing soldiers settle
+        simulation.step()
     spots = positions(simulation, SOLDER)
     assert np.hypot(*(spots - (x, y)).T).max() < 50
     gaps = np.abs(spots[:, None] - spots[None]).max(axis=2)
-    assert gaps[~np.eye(len(spots), dtype=bool)].min() >= config.UNIT_SIZE
+    assert gaps[~np.eye(len(spots), dtype=bool)].min() >= config.UNIT_SIZE * 0.95
 
 
 def test_orders_to_impossible_places_are_ignored():

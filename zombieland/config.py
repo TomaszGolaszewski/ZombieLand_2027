@@ -1,7 +1,9 @@
 """All game constants. Distances are world pixels, times are seconds."""
 from pathlib import Path
 
-MAPS_DIR = Path(__file__).resolve().parent.parent / "maps"
+_ROOT = Path(__file__).resolve().parent.parent
+MAPS_DIR = _ROOT / "maps"
+RECORDS_FILE = _ROOT / "records.json"
 
 # World
 TILE_SIZE = 10
@@ -19,6 +21,12 @@ CIVIL_SPAWN_RADIUS_MAX = 50
 ZOMBIE_SPAWN_RATE = 1  # zombies/s at game start
 ZOMBIE_SPAWN_RATE_GROWTH = 0.5  # zombies/s added every minute
 SEPARATION_SPEED = 2
+SEPARATION_MAX_NEIGHBOURS = 8  # per unit and grid row; keeps very dense crowds cheap
+
+# Zombie navigation
+FLOW_FIELD_INTERVAL = 0.5  # minimum time between recomputations
+FLOW_FIELD_WORK_PER_STEP = 50_000  # roughly tiles; bigger maps take several steps
+ZOMBIE_CHASE_RANGE = 20  # within it, zombies walk straight at a human they can reach
 
 # Move orders
 ORDER_SPACING = 5  # distance between the places soldiers of one group take
@@ -67,6 +75,8 @@ COLOR_ZOMBIE = (57, 255, 20)
 COLOR_SELECTION = (255, 220, 0)
 COLOR_MENU_BACKGROUND = (25, 25, 30)
 COLOR_TEXT = (235, 235, 235)
+COLOR_HIGHLIGHT = (255, 220, 0)
+COLOR_HUD_BACKGROUND = (25, 25, 30)
 COLOR_ERROR = (255, 110, 110)
 COLOR_BUTTON = (60, 60, 75)
 COLOR_BUTTON_HOVER = (90, 90, 115)
@@ -80,3 +90,8 @@ BUTTON_GAP = 12
 MENU_TITLE_Y = 90
 MENU_MESSAGE_Y = 150
 MENU_TOP = 190
+HUD_Y = 24
+HUD_PAUSE_Y = 60
+RECORDS_TOP = 340
+RECORDS_ROW_HEIGHT = 34
+RECORDS_COLUMN_WIDTH = 150

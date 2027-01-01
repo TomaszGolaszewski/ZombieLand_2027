@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 import pygame
 
@@ -23,7 +24,7 @@ def main() -> None:
     manager.push(MenuScene())
     if args.map:
         try:
-            manager.push(GameScene(load_map(args.map)))
+            manager.push(GameScene(Path(args.map).name, load_map(args.map)))
         except (MapError, SpawnError, OSError) as error:
             parser.error(f"cannot load {args.map}: {error}")
 

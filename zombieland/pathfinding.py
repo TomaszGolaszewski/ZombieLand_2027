@@ -13,6 +13,48 @@ BLOCKED = -2
 _STEPS = np.array([(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)])
 
 
+# What one BFS level costs on top of its tiles, in tiles; matters for narrow frontiers.
+_LEVEL_COST = 200
+
+
+def _empty_field(walkable: np.ndarray) -> np.ndarray:
+    """A field with nothing reached yet, with a border of one BLOCKED tile."""
+    rows, cols = walkable.shape
+    field = np.full((rows + 2, cols + 2), BLOCKED, dtype=np.int32)
+    field[1:-1, 1:-1][walkable] = UNREACHED
+    return field
+
+
+def _start(field: np.ndarray, sources: np.ndarray) -> np.ndarray:
+    """Mark the [row, col] sources in an empty field and return them as the first frontier."""
+    frontier = np.unique((sources[:, 0] + 1) * field.shape[1] + sources[:, 1] + 1)
+    flat = field.ravel()  # a view
+    frontier = frontier[flat[frontier] == UNREACHED]
+    flat[frontier] = 0
+    return frontier
+
+
+def _grow(
+    flat: np.ndarray, stride: int, frontier: np.ndarray, distance: int, work: int
+) -> tuple[np.ndarray, int]:
+    """Continue a breadth-first search for about `work` tiles, at least one level.
+
+    The frontier holds the flat indices of all tiles at `distance`; returns the new pair.
+    """
+    neighbours = np.array([[-stride], [stride], [-1], [1]])
+    while frontier.size and work > 0:
+        work -= frontier.size + _LEVEL_COST
+        found = (frontier + neighbours).ravel()
+        found = found[flat[found] == UNREACHED]
+        # Drop duplicates: of equal tiles, only the one written last reads back its own number.
+        order = np.arange(len(found), dtype=np.int32)
+        flat[found] = order
+        frontier = found[flat[found] == order]
+        distance += 1
+        flat[frontier] = distance
+    return frontier, distance
+
+
 def distance_field(
     walkable: np.ndarray, sources: np.ndarray, stop_at: np.ndarray | None = None
 ) -> np.ndarray:
@@ -21,29 +63,61 @@ def distance_field(
     The result has a border of one BLOCKED tile, so tile [row, col] is at [row + 1, col + 1].
     With stop_at, the search ends as soon as all those tiles are reached.
     """
-    rows, cols = walkable.shape
-    stride = cols + 2
-    padded = np.full((rows + 2, stride), BLOCKED, dtype=np.int32)
-    padded[1:-1, 1:-1][walkable] = UNREACHED
-    field = padded.ravel()  # a view
-
-    frontier = np.unique((sources[:, 0] + 1) * stride + sources[:, 1] + 1)
-    frontier = frontier[field[frontier] == UNREACHED]
+    field = _empty_field(walkable)
+    flat, stride = field.ravel(), field.shape[1]
+    frontier, distance = _start(field, sources), 0
     stop = None if stop_at is None else (stop_at[:, 0] + 1) * stride + stop_at[:, 1] + 1
-    neighbours = np.array([[-stride], [stride], [-1], [1]])
-    distance = 0
     while frontier.size:
-        field[frontier] = distance
-        if stop is not None and (field[stop] != UNREACHED).all():
+        if stop is not None and (flat[stop] != UNREACHED).all():
             break
-        found = (frontier + neighbours).ravel()
-        found = found[field[found] == UNREACHED]
-        # Drop duplicates: of equal tiles, only the one written last reads back its own number.
-        order = np.arange(len(found), dtype=np.int32)
-        field[found] = order
-        frontier = found[field[found] == order]
-        distance += 1
-    return padded
+        frontier, distance = _grow(flat, stride, frontier, distance, work=1)
+    return field
+
+
+class FlowField:
+    """The distance field all zombies share, kept up to date with the humans' tiles.
+
+    A new field is built in the background, several steps long on a big map, and
+    replaces `field` only when complete.
+    """
+
+    def __init__(self, walkable: np.ndarray, sources: np.ndarray) -> None:
+        """Compute the first field at once; sources are the humans' [row, col] tiles."""
+        self._empty = _empty_field(walkable)
+        self._sources = np.unique(sources, axis=0)
+        self.field = distance_field(walkable, sources)
+        self._next = self._empty.copy()
+        self._frontier: np.ndarray | None = None  # None when nothing is being built
+        self._distance = 0
+        self._steps_since_start = 0
+
+    def update(self, sources: np.ndarray) -> bool:
+        """Do one simulation step's share of work. True when `field` has been replaced."""
+        self._steps_since_start += 1
+        if self._frontier is None:
+            if self._steps_since_start < config.FLOW_FIELD_INTERVAL * config.SIM_TICK_RATE:
+                return False
+            sources = np.unique(sources, axis=0)
+            if np.array_equal(sources, self._sources):
+                return False
+            self._sources = sources
+            self._steps_since_start = 0
+            self._distance = 0
+            np.copyto(self._next, self._empty)
+            self._frontier = _start(self._next, sources)
+
+        self._frontier, self._distance = _grow(
+            self._next.ravel(),
+            self._next.shape[1],
+            self._frontier,
+            self._distance,
+            config.FLOW_FIELD_WORK_PER_STEP,
+        )
+        if self._frontier.size:
+            return False
+        self._frontier = None
+        self.field, self._next = self._next, self.field
+        return True
 
 
 def next_tiles(field: np.ndarray, tiles: np.ndarray) -> np.ndarray:
@@ -75,13 +149,15 @@ def next_waypoints(
     tiles = tiles_at(positions)
     following = tile_centres(next_tiles(field, tiles))
     clear = lines_are_free(walkable, positions, following)
-    # A unit overlapping a neighbouring tile may be unable to turn until it is centred.
+    at_source = field[tiles[:, 0] + 1, tiles[:, 1] + 1] == 0
+    clear &= ~at_source
+    # A unit overlapping a neighbouring tile may be unable to turn until it is centred,
+    # and every target can be reached straight from the centre of the source tile.
     waypoints = np.where(clear[:, None], following, tile_centres(tiles))
 
     offsets = targets - positions
     near = np.hypot(offsets[:, 0], offsets[:, 1]) <= config.ORDER_DIRECT_RANGE
-    near |= field[tiles[:, 0] + 1, tiles[:, 1] + 1] == 0
-    near = np.flatnonzero(near)
+    near = np.flatnonzero(near | at_source)
     direct = near[lines_are_free(walkable, positions[near], targets[near])]
     waypoints[direct] = targets[direct]
     return waypoints

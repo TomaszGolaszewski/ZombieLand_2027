@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.2] - 2027-01-01
+
+### Added
+
+- Added zombies spawning at map edges at an increasing rate, following the shortest path to the nearest human.
+- Added conversion of soldiers and civilians into zombies upon contact.
+- Added smooth separation of overlapping units.
+- Added a game over screen displaying survival time, records, and a restart option.
+- Added per-map records tables accessible from the main menu.
+- Added a survival timer and the ability to pause the game using the space bar.
+
 ## [0.1.1] - 2027-01-01
 
 ### Added

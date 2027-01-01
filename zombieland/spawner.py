@@ -5,8 +5,8 @@ import numpy as np
 
 from zombieland import config
 from zombieland.pathfinding import distance_field
-from zombieland.tilemap import squares_are_free, tiles_at, walkable_mask
-from zombieland.units import CIVIL, SOLDER, Units
+from zombieland.tilemap import squares_are_free, tile_centres, tiles_at, walkable_mask
+from zombieland.units import CIVIL, SOLDER, ZOMBIE, Units
 
 
 class SpawnError(ValueError):
@@ -20,10 +20,8 @@ def spawn_humans(tiles: np.ndarray, units: Units, rng: np.random.Generator) -> N
     civilians = _ring(walkable, config.CIVIL_SPAWN_RADIUS_MIN, config.CIVIL_SPAWN_RADIUS_MAX)
 
     # Zombies come from the map edge; where they can't get, the game could never end.
-    edge = np.zeros_like(walkable)
-    edge[[0, -1]] = edge[:, [0, -1]] = True
     spots = tiles_at(np.concatenate((soldiers, civilians)))
-    reached = distance_field(walkable, np.argwhere(edge & walkable), stop_at=spots)
+    reached = distance_field(walkable, _edge_tiles(walkable), stop_at=spots)
     reachable = reached[spots[:, 0] + 1, spots[:, 1] + 1] >= 0
     soldiers_reachable, civilians_reachable = np.split(reachable, [len(soldiers)])
     soldiers, civilians = soldiers[soldiers_reachable], civilians[civilians_reachable]
@@ -53,3 +51,40 @@ def _ring(walkable: np.ndarray, radius_min: float, radius_max: float) -> np.ndar
     offsets = offsets[(distance >= radius_min) & (distance < radius_max)]
     positions = offsets + np.array([cols, rows]) * config.TILE_SIZE / 2
     return positions[squares_are_free(walkable, positions)]
+
+
+def _edge_tiles(walkable: np.ndarray) -> np.ndarray:
+    """[row, col] of the walkable tiles along the map edge."""
+    edge = np.zeros_like(walkable)
+    edge[[0, -1]] = edge[:, [0, -1]] = True
+    return np.argwhere(edge & walkable)
+
+
+class ZombieSpawner:
+    """Adds zombies at the map edge, faster and faster."""
+
+    def __init__(self, walkable: np.ndarray) -> None:
+        """Nothing spawns until use_field() says where humans can be reached from."""
+        self._edge = _edge_tiles(walkable)
+        self._tiles = self._edge[:0]
+        self._due = 0.0  # zombies to spawn; the fraction carries over to the next step
+
+    def use_field(self, field: np.ndarray) -> None:
+        """Spawn only on edge tiles from which this flow field leads to a human."""
+        self._tiles = self._edge[field[self._edge[:, 0] + 1, self._edge[:, 1] + 1] >= 0]
+
+    def spawn(self, units: Units, time: float, dt: float, rng: np.random.Generator) -> None:
+        """Add the zombies due in the dt seconds after `time`."""
+        self._due += spawn_rate(time) * dt
+        count = int(self._due)
+        self._due -= count
+        if not count or not len(self._tiles):
+            return
+        centres = tile_centres(rng.choice(self._tiles, count))
+        room = (config.TILE_SIZE - config.UNIT_SIZE) / 2
+        units.add(ZOMBIE, centres + rng.uniform(-room, room, (count, 2)))
+
+
+def spawn_rate(time: float) -> float:
+    """Zombies per second after `time` seconds of the game."""
+    return config.ZOMBIE_SPAWN_RATE + config.ZOMBIE_SPAWN_RATE_GROWTH * time / 60

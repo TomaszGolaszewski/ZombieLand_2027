@@ -1,21 +1,29 @@
 """Game scene: input and drawing for the simulation."""
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import pygame
 
 from zombieland import config
 from zombieland.camera import Camera
+from zombieland.records import map_key
 from zombieland.renderer import MapRenderer, draw_units
 from zombieland.scenes.base import Scene
+from zombieland.scenes.game_over import GameOverScene
 from zombieland.simulation import Simulation
+from zombieland.ui import draw_text, format_time
 
 
 class GameScene(Scene):
     """One game on one map."""
 
-    def __init__(self, tiles: np.ndarray) -> None:
+    def __init__(self, map_name: str, tiles: np.ndarray) -> None:
         """Raises SpawnError if the starting units don't fit on the map."""
+        self._map_name = map_name
+        self._tiles = tiles
+        self._paused = False
         rows, cols = tiles.shape
         self.camera = Camera(cols * config.TILE_SIZE, rows * config.TILE_SIZE)
         self.renderer: MapRenderer | None = MapRenderer(tiles)
@@ -28,9 +36,11 @@ class GameScene(Scene):
         self.simulation = None
 
     def handle_event(self, event: pygame.event.Event) -> None:
-        """Handle leaving, zoom, mouse panning, selection and move orders."""
+        """Handle leaving, pause, zoom, mouse panning, selection and move orders."""
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             self.manager.pop()
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+            self._paused = not self._paused
         elif event.type == pygame.MOUSEWHEEL:
             self.camera.zoom_at(event.y, *pygame.mouse.get_pos())
         elif event.type == pygame.MOUSEMOTION and event.buttons[1]:
@@ -43,7 +53,7 @@ class GameScene(Scene):
             self.simulation.order_move(*self.camera.screen_to_world(*event.pos))
 
     def update(self, dt: float) -> None:
-        """Apply the held keys and advance the simulation."""
+        """Apply the held keys, advance the simulation and notice the end of the game."""
         keys = pygame.key.get_pressed()
         arrows = (
             keys[pygame.K_RIGHT] - keys[pygame.K_LEFT],
@@ -58,10 +68,19 @@ class GameScene(Scene):
             self.simulation.move_direction = wsad
         else:
             self._pan(*wsad, dt)
-        self.simulation.advance(dt)
+        if not self._paused:
+            self.simulation.advance(dt)
+        if self.simulation.over:
+            self.manager.replace(
+                GameOverScene(
+                    self.simulation.time,
+                    map_key(self._map_name, self._tiles),
+                    restart=partial(GameScene, self._map_name, self._tiles),
+                )
+            )
 
     def draw(self, screen: pygame.Surface) -> None:
-        """Draw the map, the units and the selection box."""
+        """Draw the map, the units, the selection box and the running time."""
         self.camera.viewport = screen.get_size()
         self.renderer.draw(screen, self.camera)
         simulation = self.simulation
@@ -71,6 +90,12 @@ class GameScene(Scene):
         box = self._selection_box(pygame.mouse.get_pos())
         if box:
             pygame.draw.rect(screen, config.COLOR_SELECTION, box, 1)
+        middle = screen.get_width() // 2
+        background = config.COLOR_HUD_BACKGROUND
+        time = format_time(simulation.time)
+        draw_text(screen, time, (middle, config.HUD_Y), background=background)
+        if self._paused:
+            draw_text(screen, "Paused", (middle, config.HUD_PAUSE_Y), background=background)
 
     def _pan(self, dx: int, dy: int, dt: float) -> None:
         """Pan the camera in a direction at a constant screen speed."""

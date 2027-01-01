@@ -21,10 +21,33 @@ def draw_text(
     center: tuple[int, int],
     size: int = config.FONT_SIZE,
     color: tuple[int, int, int] = config.COLOR_TEXT,
+    background: tuple[int, int, int] | None = None,
 ) -> None:
     """Draw one line of text centred on a point."""
-    surface = _font(size).render(text, True, color)
+    surface = _font(size).render(text, True, color, background)
     screen.blit(surface, surface.get_rect(center=center))
+
+
+def format_time(seconds: float) -> str:
+    """Minutes, seconds and tenths, e.g. 12:05.3."""
+    tenths = int(seconds * 10 + 1e-6)  # the margin hides rounding errors such as 0.29999
+    return f"{tenths // 600}:{tenths // 10 % 60:02}.{tenths % 10}"
+
+
+def draw_records(
+    screen: pygame.Surface, entries: list[dict], top: int, highlighted: int | None = None
+) -> None:
+    """Draw a records table: place, time and date in each row."""
+    middle = screen.get_width() // 2
+    if not entries:
+        draw_text(screen, "No records yet", (middle, top))
+    for index, entry in enumerate(entries):
+        color = config.COLOR_HIGHLIGHT if index == highlighted else config.COLOR_TEXT
+        y = top + index * config.RECORDS_ROW_HEIGHT
+        cells = (f"{index + 1}.", format_time(entry["time"]), entry["date"])
+        for column, text in enumerate(cells, start=-1):
+            x = middle + column * config.RECORDS_COLUMN_WIDTH
+            draw_text(screen, text, (x, y), color=color)
 
 
 class ButtonList:

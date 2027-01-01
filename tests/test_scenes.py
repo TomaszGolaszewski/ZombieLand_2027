@@ -1,11 +1,17 @@
+import json
+
 import pygame
+import pytest
 
 import main
-from zombieland import config
+from zombieland import config, ui
 from zombieland.scenes.base import Scene, SceneManager
 from zombieland.scenes.game import GameScene
+from zombieland.scenes.game_over import GameOverScene
 from zombieland.scenes.menu import MapSelectScene, MenuScene
+from zombieland.scenes.records import RecordsScene
 from zombieland.tilemap import load_map
+from zombieland.units import ZOMBIE
 
 
 class LoggingScene(Scene):
@@ -85,6 +91,7 @@ def test_main_loop_runs_and_quits(monkeypatch):
     pygame.event.post(pygame.event.Event(pygame.QUIT))
     main.main()
     assert not pygame.get_init()
+    ui._font.cache_clear()  # fonts must not be used after pygame.quit()
 
 
 def mouse(scene, kind, button, world):
@@ -95,7 +102,7 @@ def mouse(scene, kind, button, world):
 def test_mouse_selects_and_orders():
     pygame.init()
     screen = pygame.display.set_mode((800, 600))
-    scene = GameScene(load_map(config.MAPS_DIR / "map_1.txt"))
+    scene = GameScene("map_1.txt", load_map(config.MAPS_DIR / "map_1.txt"))
     scene.draw(screen)
     simulation = scene.simulation
     down, up = pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP
@@ -129,7 +136,7 @@ def test_mouse_selects_and_orders():
 def test_wsad_moves_the_selection_or_pans(monkeypatch):
     pygame.init()
     pygame.display.set_mode((800, 600))
-    scene = GameScene(load_map(config.MAPS_DIR / "map_1.txt"))
+    scene = GameScene("map_1.txt", load_map(config.MAPS_DIR / "map_1.txt"))
     pressed = dict.fromkeys(range(pygame.K_a, pygame.K_z + 1), False)
     pressed |= dict.fromkeys((pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN), False)
     pressed[pygame.K_d] = True
@@ -145,3 +152,74 @@ def test_wsad_moves_the_selection_or_pans(monkeypatch):
     monkeypatch.setattr(pygame.key, "get_mods", lambda: pygame.KMOD_CTRL)
     scene.update(0.1)
     assert scene.simulation.move_direction == (0, 0)
+
+
+def start_from_menu(label):
+    pygame.init()
+    pygame.display.set_mode((1280, 720))
+    manager = SceneManager()
+    manager.push(MenuScene())
+    manager.apply_changes()
+    click(manager, label)
+    click(manager, "map_1")
+    return manager
+
+
+def finish(manager):
+    """Turn everyone into zombies and let the scene notice."""
+    units = manager.top.simulation.units
+    units.type[: units.count] = ZOMBIE
+    manager.top.update(0)
+    manager.apply_changes()
+
+
+def test_game_over_saves_a_record_and_restarts(records_file):
+    manager = start_from_menu("Play")
+    for _ in range(40):
+        manager.top.update(0.1)
+    finish(manager)
+    assert isinstance(manager.top, GameOverScene)
+    manager.top.draw(pygame.display.get_surface())
+    (entries,) = json.loads(records_file.read_text()).values()
+    assert entries[0]["time"] == pytest.approx(4, abs=0.1)
+
+    click(manager, "Restart")
+    assert isinstance(manager.top, GameScene)
+    assert manager.top.simulation.time == 0
+    finish(manager)
+    click(manager, "Menu")
+    assert isinstance(manager.top, MenuScene)
+
+    manager = start_from_menu("Records")
+    assert isinstance(manager.top, RecordsScene)
+    assert len(manager.top._entries) == 2
+    manager.top.draw(pygame.display.get_surface())
+    press_escape(manager)
+    assert isinstance(manager.top, MapSelectScene)
+
+
+def test_leaving_a_game_saves_nothing(records_file):
+    manager = start_from_menu("Play")
+    manager.top.update(0.1)
+    press_escape(manager)
+    assert not records_file.exists()
+
+
+def test_game_over_survives_an_unwritable_records_file(records_file):
+    records_file.mkdir()
+    manager = start_from_menu("Play")
+    finish(manager)
+    assert "not saved" in manager.top.message
+    manager.top.draw(pygame.display.get_surface())
+
+
+def test_pause_stops_the_time():
+    manager = start_from_menu("Play")
+    space = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE)
+    manager.top.handle_event(space)
+    manager.top.update(0.1)
+    manager.top.draw(pygame.display.get_surface())
+    assert manager.top.simulation.time == 0
+    manager.top.handle_event(space)
+    manager.top.update(0.1)
+    assert manager.top.simulation.time > 0
