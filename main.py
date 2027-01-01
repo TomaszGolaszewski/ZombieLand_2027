@@ -9,10 +9,12 @@ from zombieland import config
 from zombieland.scenes.base import SceneManager
 from zombieland.scenes.game import GameScene
 from zombieland.scenes.menu import MenuScene
+from zombieland.spawner import SpawnError
 from zombieland.tilemap import MapError, load_map
 
 
 def main() -> None:
+    """Parse the arguments, open the window and run scenes until none is left."""
     parser = argparse.ArgumentParser(description="Top-down zombie survival game")
     parser.add_argument("--map", help="map file to play, skipping the menu")
     args = parser.parse_args()
@@ -22,7 +24,7 @@ def main() -> None:
     if args.map:
         try:
             manager.push(GameScene(load_map(args.map)))
-        except (MapError, OSError) as error:
+        except (MapError, SpawnError, OSError) as error:
             parser.error(f"cannot load {args.map}: {error}")
 
     pygame.init()

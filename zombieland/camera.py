@@ -5,7 +5,10 @@ from zombieland import config
 
 
 class Camera:
+    """The visible part of the world: a centre point and one of the fixed zoom levels."""
+
     def __init__(self, world_width: float, world_height: float) -> None:
+        """Start centred on a world of the given size in px."""
         self.world_width = world_width
         self.world_height = world_height
         self.x = world_width / 2  # world point shown in the middle of the viewport
@@ -21,10 +24,12 @@ class Camera:
         return round(width / 2 - self.x * self.zoom), round(height / 2 - self.y * self.zoom)
 
     def world_to_screen(self, x: float, y: float) -> tuple[float, float]:
+        """Convert a world position to screen pixels."""
         offset_x, offset_y = self.offset
         return x * self.zoom + offset_x, y * self.zoom + offset_y
 
     def screen_to_world(self, x: float, y: float) -> tuple[float, float]:
+        """Convert a screen position to world pixels."""
         offset_x, offset_y = self.offset
         return (x - offset_x) / self.zoom, (y - offset_y) / self.zoom
 

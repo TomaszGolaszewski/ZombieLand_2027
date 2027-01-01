@@ -11,6 +11,7 @@ from zombieland import config
 
 @lru_cache(maxsize=None)
 def _font(size: int) -> pygame.font.Font:
+    """The default font, loaded once per size."""
     return pygame.font.Font(None, size)
 
 
@@ -21,6 +22,7 @@ def draw_text(
     size: int = config.FONT_SIZE,
     color: tuple[int, int, int] = config.COLOR_TEXT,
 ) -> None:
+    """Draw one line of text centred on a point."""
     surface = _font(size).render(text, True, color)
     screen.blit(surface, surface.get_rect(center=center))
 
@@ -29,11 +31,13 @@ class ButtonList:
     """A centred column of buttons; the mouse wheel scrolls it when it doesn't fit."""
 
     def __init__(self, items: list[tuple[str, Callable[[], None]]]) -> None:
+        """Take (label, action) pairs, listed from top to bottom."""
         self.items = items
         self._first = 0
         self._visible: list[tuple[pygame.Rect, str, Callable[[], None]]] = []
 
     def handle_event(self, event: pygame.event.Event) -> None:
+        """Scroll on the wheel; run the action of a button clicked with LMB."""
         if event.type == pygame.MOUSEWHEEL:
             self._first -= event.y  # draw() keeps it in range
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT:
@@ -43,6 +47,7 @@ class ButtonList:
                     return
 
     def draw(self, screen: pygame.Surface) -> None:
+        """Lay the buttons out for the current screen size and draw those that fit."""
         width, height = screen.get_size()
         pitch = config.BUTTON_HEIGHT + config.BUTTON_GAP
         fitting = max((height - config.MENU_TOP) // pitch, 1)

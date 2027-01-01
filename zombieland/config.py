@@ -8,7 +8,7 @@ TILE_SIZE = 10
 UNIT_SIZE = 3
 
 # Units
-SOLDER_SPEED = 3
+SOLDER_SPEED = 5
 ZOMBIE_SPEED = 5
 UNITS_NUMBER_SOLDER = 10
 SOLDER_SPAWN_RADIUS_MIN = 50
@@ -20,6 +20,10 @@ ZOMBIE_SPAWN_RATE = 1  # zombies/s at game start
 ZOMBIE_SPAWN_RATE_GROWTH = 0.5  # zombies/s added every minute
 SEPARATION_SPEED = 2
 
+# Move orders
+ORDER_SPACING = 5  # distance between the places soldiers of one group take
+ORDER_DIRECT_RANGE = 200  # within it, soldiers look for a straight way to their place
+
 # Combat
 SOLDER_RANGE = 80
 SOLDER_FIRE_RATE = 1  # shots/s
@@ -27,6 +31,7 @@ BULLET_SPEED = 200
 
 # Simulation and records
 SIM_TICK_RATE = 30  # steps/s
+MAX_CATCH_UP_STEPS = 5  # simulation steps in one frame; beyond it the game slows down
 RECORDS_PER_MAP = 10
 
 # Window
@@ -44,12 +49,22 @@ CAMERA_PAN_SPEED = 600  # screen px/s
 CHUNK_TILES = 32
 CHUNK_CACHE_PIXELS = 32_000_000  # about 128 MB at 32 bits per pixel
 
+# Units and selection, screen px
+UNIT_MIN_SCREEN_SIZE = 2
+SELECTION_MARKER_MARGIN = 2
+SELECTION_CLICK_RADIUS = 8
+DRAG_THRESHOLD = 5  # a shorter LMB drag counts as a click
+
 # Colours
 COLOR_OUTSIDE = (0, 0, 0)
 COLOR_SPACE = (60, 60, 60)
 COLOR_GREENERY = (50, 130, 50)
 COLOR_WATER = (40, 90, 200)
 COLOR_BUILDING = (180, 180, 180)
+COLOR_SOLDER = (230, 40, 40)
+COLOR_CIVIL = (255, 255, 255)
+COLOR_ZOMBIE = (57, 255, 20)
+COLOR_SELECTION = (255, 220, 0)
 COLOR_MENU_BACKGROUND = (25, 25, 30)
 COLOR_TEXT = (235, 235, 235)
 COLOR_ERROR = (255, 110, 110)

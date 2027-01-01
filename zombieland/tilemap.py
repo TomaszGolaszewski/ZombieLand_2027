@@ -11,6 +11,8 @@ from zombieland import config
 
 
 class TileType(NamedTuple):
+    """Properties shared by all tiles with one TYPE_ID."""
+
     name: str
     color: tuple[int, int, int]
     walkable: bool
@@ -37,10 +39,12 @@ class MapError(ValueError):
 
 
 def walkable_mask(tiles: np.ndarray) -> np.ndarray:
+    """True where units may stand."""
     return _WALKABLE[tiles]
 
 
 def blocks_bullets_mask(tiles: np.ndarray) -> np.ndarray:
+    """True where bullets are stopped."""
     return _BLOCKS_BULLETS[tiles]
 
 
@@ -75,3 +79,36 @@ def save_map(path: str | Path, tiles: np.ndarray) -> None:
         for row in tiles.tolist():
             file.write(" ".join(map(str, row)) + "\n")
     os.replace(temporary, path)
+
+
+def tiles_at(positions: np.ndarray) -> np.ndarray:
+    """[row, col] of the tile under each (x, y) position."""
+    return (positions[..., ::-1] // config.TILE_SIZE).astype(np.int64)
+
+
+def tile_centres(tiles: np.ndarray) -> np.ndarray:
+    """(x, y) of the middle of each [row, col] tile."""
+    return (tiles[..., ::-1] + 0.5) * config.TILE_SIZE
+
+
+def squares_are_free(walkable: np.ndarray, positions: np.ndarray) -> np.ndarray:
+    """For each (x, y): does a whole unit centred there stand on walkable tiles?
+
+    Checks the tiles under the corners, which is enough while UNIT_SIZE <= TILE_SIZE.
+    """
+    rows, cols = walkable.shape
+    half = config.UNIT_SIZE / 2
+    low = np.floor((positions - half) / config.TILE_SIZE).astype(np.int64)
+    high = np.ceil((positions + half) / config.TILE_SIZE).astype(np.int64) - 1
+    left, top = low[..., 0], low[..., 1]
+    right, bottom = high[..., 0], high[..., 1]
+    inside = (left >= 0) & (top >= 0) & (right < cols) & (bottom < rows)
+    left, right = np.clip(left, 0, cols - 1), np.clip(right, 0, cols - 1)
+    top, bottom = np.clip(top, 0, rows - 1), np.clip(bottom, 0, rows - 1)
+    return (
+        inside
+        & walkable[top, left]
+        & walkable[top, right]
+        & walkable[bottom, left]
+        & walkable[bottom, right]
+    )

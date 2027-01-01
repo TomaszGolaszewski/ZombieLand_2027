@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.1] - 2027-01-01
+
+### Added
+
+- Added soldiers and civilians spawning near the map centre in areas reachable by zombies.
+- Added soldier selection by clicking or dragging a selection box, with Shift to add or remove soldiers from the selection.
+- Added WASD controls for moving selected soldiers, with camera panning when no soldiers are selected.
+- Added right-click movement commands with obstacle avoidance and automatic soldier distribution around the destination.
+- Added an error message when a map lacks sufficient free space for the starting units.
+
 ## [0.1.0] - 2027-01-01
 
 ### Added

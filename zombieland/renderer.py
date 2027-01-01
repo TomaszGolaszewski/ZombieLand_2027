@@ -1,7 +1,8 @@
-"""Map drawing."""
+"""Map and unit drawing."""
 from __future__ import annotations
 
 from collections import OrderedDict
+from functools import lru_cache
 
 import numpy as np
 import pygame
@@ -9,8 +10,11 @@ import pygame
 from zombieland import config
 from zombieland.camera import Camera
 from zombieland.tilemap import TILE_TYPES
+from zombieland.units import CIVIL, SOLDER, ZOMBIE, Units
 
 _PALETTE = [TILE_TYPES[i].color if i in TILE_TYPES else (0, 0, 0) for i in range(256)]
+_UNIT_COLORS = [config.COLOR_SOLDER, config.COLOR_CIVIL, config.COLOR_ZOMBIE]
+assert (SOLDER, CIVIL, ZOMBIE) == (0, 1, 2)  # the order of _UNIT_COLORS
 
 
 def _tiles_surface(tiles: np.ndarray) -> pygame.Surface:
@@ -21,13 +25,17 @@ def _tiles_surface(tiles: np.ndarray) -> pygame.Surface:
 
 
 class MapRenderer:
+    """Draws the map from cached, prerendered chunks."""
+
     def __init__(self, tiles: np.ndarray) -> None:
+        """Keep a reference to the tiles; chunks are rendered when first seen."""
         self.tiles = tiles
         # (chunk row, chunk col, tile size in screen px) -> surface, least recently used first
         self._chunks: OrderedDict[tuple[int, int, int], pygame.Surface] = OrderedDict()
         self._cached_pixels = 0
 
     def draw(self, screen: pygame.Surface, camera: Camera) -> None:
+        """Fill the screen with the visible map, simplified when a tile is at most one pixel."""
         screen.fill(config.COLOR_OUTSIDE)
         tile_px = config.TILE_SIZE * camera.zoom
         if tile_px <= 1:
@@ -49,6 +57,7 @@ class MapRenderer:
     def _draw_chunks(
         self, screen: pygame.Surface, offset: tuple[int, int], tile_px: int
     ) -> None:
+        """Draw the chunks that overlap the screen."""
         x, y = offset
         rows, cols = self.tiles.shape
         chunk_px = config.CHUNK_TILES * tile_px
@@ -66,6 +75,7 @@ class MapRenderer:
         )
 
     def _chunk(self, row: int, col: int, tile_px: int) -> pygame.Surface:
+        """Return a chunk from the cache, or render it and drop the least recently used ones."""
         key = (row, col, tile_px)
         if key in self._chunks:
             self._chunks.move_to_end(key)
@@ -83,3 +93,38 @@ class MapRenderer:
             _, old = self._chunks.popitem(last=False)
             self._cached_pixels -= old.get_width() * old.get_height()
         return surface
+
+
+@lru_cache(maxsize=None)
+def _square(size: int, color: tuple[int, int, int]) -> pygame.Surface:
+    """A shared square surface, created once per size and colour."""
+    surface = pygame.Surface((size, size)).convert()
+    surface.fill(color)
+    return surface
+
+
+def draw_units(
+    screen: pygame.Surface, camera: Camera, units: Units, selection: np.ndarray, alpha: float
+) -> None:
+    """Draw the visible units between their previous and current positions."""
+    size = max(round(config.UNIT_SIZE * camera.zoom), config.UNIT_MIN_SCREEN_SIZE)
+    margin = config.SELECTION_MARKER_MARGIN
+    previous, current = units.previous[: units.count], units.position[: units.count]
+    corners = (previous + (current - previous) * alpha) * camera.zoom + camera.offset - size / 2
+
+    marker = _square(size + 2 * margin, config.COLOR_SELECTION)
+    marked = np.round(corners[units.indices(selection)]).astype(int) - margin
+    screen.blits([(marker, corner) for corner in marked.tolist()], doreturn=False)
+
+    visible = ((corners > -size) & (corners < screen.get_size())).all(axis=1)
+    surfaces = [_square(size, color) for color in _UNIT_COLORS]
+    screen.blits(
+        [
+            (surfaces[unit_type], corner)
+            for unit_type, corner in zip(
+                units.type[: units.count][visible].tolist(),
+                np.round(corners[visible]).astype(int).tolist(),
+            )
+        ],
+        doreturn=False,
+    )
