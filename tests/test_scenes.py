@@ -61,9 +61,12 @@ def press_escape(manager):
 def test_menu_to_game_and_back(tmp_path, monkeypatch):
     pygame.init()
     pygame.display.set_mode((800, 600))
-    (tmp_path / "good.txt").write_text("0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n" * 30)
-    (tmp_path / "small.txt").write_text("0 3\n5 9\n")
-    (tmp_path / "broken.txt").write_text("0 1\n")
+    (tmp_path / "good.txt").write_text(
+        "\n".join([" ".join("0" * 20)] * 15 + [" ".join("0" * 10 + "1" + "0" * 9)] * 1
+                  + [" ".join("0" * 20)] * 14)
+    )
+    (tmp_path / "small.txt").write_text("0 1\n5 9\n")
+    (tmp_path / "broken.txt").write_text("0 2\n")
     monkeypatch.setattr(config, "MAPS_DIR", tmp_path)
     manager = SceneManager()
     manager.push(MenuScene())
@@ -109,10 +112,11 @@ def test_mouse_selects_and_orders():
 
     mouse(scene, down, 1, (0, 0))
     mouse(scene, up, 1, (499, 499))
-    assert len(simulation.selection) == config.UNITS_NUMBER_SOLDER
+    everyone = config.UNITS_NUMBER_SOLDER + config.UNITS_NUMBER_CIVIL
+    assert len(simulation.selection) == everyone
 
     mouse(scene, down, 3, (5, 5))
-    assert len(simulation.orders[0].ids) == config.UNITS_NUMBER_SOLDER
+    assert len(simulation.orders[0].ids) == everyone
 
     soldier = simulation.units.position[0]
     mouse(scene, down, 1, soldier)
@@ -226,6 +230,8 @@ def test_pause_stops_the_time():
 
 
 def test_hud_shows_unit_counts_and_spawn_rate(monkeypatch):
+    monkeypatch.setattr(config, "ZOMBIE_SPAWN_RATE", 1)
+    monkeypatch.setattr(config, "ZOMBIE_SPAWN_RATE_GROWTH", 1 / 120)
     manager = start_from_menu("Play")
     simulation = manager.top.simulation
     simulation.units.type[:3] = ZOMBIE  # three of the soldiers, who are added first

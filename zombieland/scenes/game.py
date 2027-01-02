@@ -13,7 +13,6 @@ from zombieland.renderer import MapRenderer, draw_bullets, draw_units
 from zombieland.scenes.base import Scene
 from zombieland.scenes.game_over import GameOverScene
 from zombieland.simulation import Simulation
-from zombieland.spawner import spawn_rate
 from zombieland.ui import draw_hud_lines, draw_text, format_time
 from zombieland.units import CIVIL, SOLDER, ZOMBIE
 
@@ -100,7 +99,7 @@ class GameScene(Scene):
                 (f"Zombies: {units.count_of(ZOMBIE)}", config.COLOR_ZOMBIE),
                 (f"Soldiers: {units.count_of(SOLDER)}", config.COLOR_SOLDER),
                 (f"Civilians: {units.count_of(CIVIL)}", config.COLOR_CIVIL),
-                (f"Spawn rate: {spawn_rate(simulation.time):.2f} zombies/s", config.COLOR_TEXT),
+                (f"Spawn rate: {simulation.spawn_rate:.2f} zombies/s", config.COLOR_TEXT),
             ],
         )
         middle = screen.get_width() // 2
@@ -131,9 +130,9 @@ class GameScene(Scene):
             return
         x, y = self.camera.screen_to_world(*mouse)
         if self._selection_box(mouse):
-            ids = self.simulation.soldiers_in_box(*self._drag_start, x, y)
+            ids = self.simulation.humans_in_box(*self._drag_start, x, y)
         else:
             radius = config.SELECTION_CLICK_RADIUS / self.camera.zoom
-            ids = self.simulation.soldier_at(x, y, radius)
+            ids = self.simulation.human_at(x, y, radius)
         self._drag_start = None
         self.simulation.select(ids, modify=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))

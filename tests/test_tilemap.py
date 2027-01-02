@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from zombieland import config
+from zombieland.pathfinding import UNREACHED, distance_field
 from zombieland.tilemap import (
     MapError,
     blocks_bullets_mask,
@@ -40,7 +41,7 @@ def test_save_and_load_keep_a_non_square_map(tmp_path):
     ("text", "message"),
     [
         ("0 0\n0 0 0\n", "line 2: expected 2 values, got 3"),
-        ("0 0\n0 0\n0 7\n", "line 3: unknown TYPE_ID '7'"),
+        ("0 0\n0 0\n0 8\n", "line 3: unknown TYPE_ID '8'"),
         ("0 x\n", "line 1: unknown TYPE_ID 'x'"),
         ("0 0\n\n0 0\n", "line 2: empty row"),
         ("\n", "empty"),
@@ -54,15 +55,17 @@ def test_bad_maps_are_rejected(tmp_path, text, message):
 
 
 def test_masks():
-    tiles = np.array([[0, 3, 5, 9]], dtype=np.uint8)
-    assert walkable_mask(tiles).tolist() == [[True, True, False, False]]
-    assert blocks_bullets_mask(tiles).tolist() == [[False, False, False, True]]
+    tiles = np.array([[0, 1, 3, 5, 7, 9]], dtype=np.uint8)
+    assert walkable_mask(tiles).tolist() == [[True, True, True, False, False, False]]
+    assert blocks_bullets_mask(tiles).tolist() == [[False, False, False, False, False, True]]
 
 
 def test_map_1():
     tiles = load_map(config.MAPS_DIR / "map_1.txt")
     assert tiles.shape == (50, 50)
-    assert set(np.unique(tiles)) == {0, 3, 5, 9}
+    assert set(np.unique(tiles)) == {0, 1, 3, 5, 9}
+
+    assert np.argwhere(tiles == 1).tolist() == [[25, 25]]
 
     shapes = set()
     for building in components(tiles == 9):
@@ -89,9 +92,17 @@ def test_map_1():
     assert (reached == walkable).all()
 
     centres = (np.argwhere(walkable) + 0.5) * config.TILE_SIZE
-    distance = np.hypot(*(centres - np.array(tiles.shape) * config.TILE_SIZE / 2).T)
+    distance = np.hypot(*(centres - 255).T)
     assert (distance < config.CIVIL_SPAWN_RADIUS_MAX).any()
     in_ring = (distance > config.SOLDER_SPAWN_RADIUS_MIN) & (
         distance < config.SOLDER_SPAWN_RADIUS_MAX
     )
     assert in_ring.any()
+
+
+def test_map_2():
+    tiles = load_map(config.MAPS_DIR / "map_2.txt")
+    assert tiles.shape == (100, 150)
+    assert (tiles == 1).sum() == 3
+    walkable = walkable_mask(tiles)
+    assert (distance_field(walkable, np.argwhere(walkable)[:1]) != UNREACHED).all()

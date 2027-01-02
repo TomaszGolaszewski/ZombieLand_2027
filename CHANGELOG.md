@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.4] - 2027-01-02
+
+### Added
+
+- Added a Wall tile that stops units but lets bullets through.
+- Added a Base tile, with soldiers and civilians spawning around each base.
+- Added control of civilians, with the same selection, WASD movement, and right-click commands as soldiers.
+- Added a second map (`map_2.txt`): a 150×100 city with three bases, a large park, and a river crossed by three bridges.
+
+### Changed
+
+- Changed maps to require at least one Base tile to be played, and added one to the middle of `map_1.txt`.
+- Changed the zombie spawn rate to grow with the number of bases on the map.
+- Changed civilians to be pushed apart from overlapping units like soldiers.
+
 ## [0.1.3] - 2027-01-01
 
 ### Added

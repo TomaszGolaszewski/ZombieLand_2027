@@ -34,7 +34,7 @@ def test_pan_stays_on_the_map():
 def test_every_zoom_level_draws_the_right_tiles(zoom):
     pygame.display.init()
     screen = pygame.display.set_mode((320, 200))
-    tiles = np.random.default_rng(1).choice(np.array([0, 3, 5, 9], np.uint8), (70, 101))
+    tiles = np.random.default_rng(1).choice(np.array([0, 1, 3, 5, 7, 9], np.uint8), (70, 101))
     camera = Camera(1010, 700)
     camera.viewport = screen.get_size()
     camera.zoom = zoom

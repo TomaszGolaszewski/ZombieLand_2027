@@ -11,6 +11,8 @@ from zombieland.units import CIVIL, SOLDER
 pytestmark = pytest.mark.usefixtures("no_spawning")
 
 MAP_1 = load_map(config.MAPS_DIR / "map_1.txt")
+OPEN = np.zeros((50, 50), dtype=np.uint8)
+OPEN[25, 25] = 1
 
 
 def make(tiles=MAP_1, seed=0):
@@ -50,7 +52,7 @@ def test_humans_spawn_in_their_rings_without_overlap(seed):
         (CIVIL, config.UNITS_NUMBER_CIVIL, 0, 50),
     ):
         spots = positions(simulation, unit_type)
-        distance = np.hypot(*(spots - 250).T)
+        distance = np.hypot(*(spots - 255).T)
         assert len(spots) == count
         assert ((distance >= low) & (distance <= high)).all()
     assert_all_free(simulation)
@@ -67,12 +69,36 @@ def test_no_spawning_where_zombies_cannot_come():
     tiles = np.zeros((40, 40), dtype=np.uint8)
     tiles[18:23, 18:23] = 5
     tiles[19:22, 19:22] = 0  # an island in the middle
+    tiles[20, 20] = 1
     spots = positions(make(tiles), CIVIL)
     assert (np.abs(spots - 205).max(axis=1) > 25).all()
 
     tiles[[2, -3], 2:-2] = tiles[2:-2, [2, -3]] = 9  # the whole centre walled in
     with pytest.raises(SpawnError, match="10 soldiers"):
         make(tiles)
+
+
+def test_every_base_gets_its_own_units_and_zombies(monkeypatch):
+    tiles = OPEN.copy()
+    tiles[25, 28] = tiles[5, 45] = 1  # one close to the first base, one in a corner
+    simulation = make(tiles)
+    assert simulation.units.count == 3 * (config.UNITS_NUMBER_SOLDER + config.UNITS_NUMBER_CIVIL)
+    civilians = positions(simulation, CIVIL).reshape(3, -1, 2)
+    for group, base in zip(civilians, ([455, 55], [255, 255], [285, 255])):
+        assert np.hypot(*(group - base).T).max() < config.CIVIL_SPAWN_RADIUS_MAX
+    everyone = simulation.units.position[: simulation.units.count]
+    gaps = np.abs(everyone[:, None] - everyone[None]).max(axis=2)
+    assert gaps[~np.eye(len(everyone), dtype=bool)].min() >= config.UNIT_SIZE
+
+    monkeypatch.setattr(config, "ZOMBIE_SPAWN_RATE", 2)
+    monkeypatch.setattr(config, "ZOMBIE_SPAWN_RATE_GROWTH", 0.1)
+    simulation._steps = 10 * config.SIM_TICK_RATE
+    assert simulation.spawn_rate == pytest.approx((2 + 0.1 * 10) * 3)
+
+
+def test_a_map_without_a_base_is_an_error():
+    with pytest.raises(SpawnError, match="no Base"):
+        make(np.zeros((50, 50), dtype=np.uint8))
 
 
 # Paths
@@ -92,9 +118,9 @@ def test_selection():
     simulation = make()
     place(simulation, (20, 20), (30, 20), (40, 20))
     a, b, c = simulation.selection
-    assert simulation.soldiers_in_box(41, 25, 29, 15).tolist() == [b, c]
-    assert simulation.soldier_at(22, 21, 8).tolist() == [a]
-    assert simulation.soldier_at(20, 60, 8).tolist() == []
+    assert simulation.humans_in_box(41, 25, 29, 15).tolist() == [b, c]
+    assert simulation.human_at(22, 21, 8).tolist() == [a]
+    assert simulation.human_at(20, 60, 8).tolist() == []
 
     simulation.select(np.array([a]))
     simulation.select(np.array([b]), modify=True)
@@ -103,7 +129,7 @@ def test_selection():
     assert simulation.selection.tolist() == [a, b, c]
     simulation.select(np.array([a]), modify=True)
     assert simulation.selection.tolist() == [b, c]
-    simulation.select(simulation.soldier_at(20, 60, 8))
+    simulation.select(simulation.human_at(20, 60, 8))
     assert simulation.selection.tolist() == []
 
 
@@ -111,7 +137,7 @@ def test_selection():
 
 
 def test_diagonal_movement_is_not_faster_and_only_moves_the_selection():
-    simulation = make(np.zeros((50, 50), dtype=np.uint8))
+    simulation = make(OPEN.copy())
     place(simulation, (100, 100))
     others = simulation.units.position[1 : simulation.units.count].copy()
     simulation.move_direction = (1, 1)
@@ -124,7 +150,7 @@ def test_diagonal_movement_is_not_faster_and_only_moves_the_selection():
 
 @pytest.mark.parametrize("obstacle", [5, 9])
 def test_soldiers_slide_along_obstacles(obstacle):
-    tiles = np.zeros((50, 50), dtype=np.uint8)
+    tiles = OPEN.copy()
     tiles[:, 12] = obstacle
     simulation = make(tiles)
     place(simulation, (118, 100))
@@ -171,7 +197,7 @@ def test_ordered_soldiers_arrive_and_spread_out(seed):
 
 
 def test_orders_to_impossible_places_are_ignored():
-    tiles = np.zeros((50, 50), dtype=np.uint8)
+    tiles = OPEN.copy()
     tiles[:5, 5] = tiles[5, :6] = 9  # a closed corner
     simulation = make(tiles)
     select_all(simulation)
@@ -195,7 +221,7 @@ def test_new_orders_and_direct_control_replace_an_order():
 
 
 def test_soldiers_avoid_places_taken_by_others():
-    simulation = make(np.zeros((50, 50), dtype=np.uint8))
+    simulation = make(OPEN.copy())
     place(simulation, (100, 100), (400, 400))
     first, second = simulation.selection
     simulation.select(np.array([first]))
@@ -204,6 +230,27 @@ def test_soldiers_avoid_places_taken_by_others():
     simulation.order_move(300, 400)
     targets = np.concatenate([order.targets for order in simulation.orders])
     assert np.abs(targets[0] - targets[1]).max() >= config.UNIT_SIZE
+
+
+def test_civilians_are_controlled_like_soldiers():
+    simulation = make(OPEN.copy())
+    civilian = simulation.units.id[: simulation.units.count][
+        simulation.units.type[: simulation.units.count] == CIVIL
+    ][:1]
+    index = simulation.units.indices(civilian)[0]
+    simulation.units.position[index] = (100, 100)
+    simulation.select(simulation.human_at(101, 100, 8))
+    assert simulation.selection.tolist() == civilian.tolist()
+    simulation.move_direction = (1, 0)
+    simulation.step()
+    assert simulation.units.position[index, 0] == pytest.approx(
+        100 + config.SOLDER_SPEED / config.SIM_TICK_RATE
+    )
+    simulation.move_direction = (0, 0)
+    simulation.order_move(110, 110)
+    while simulation.orders:
+        simulation.step()
+    assert simulation.units.position[index] == pytest.approx([110, 110])
 
 
 # Time

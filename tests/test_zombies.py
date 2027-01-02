@@ -11,6 +11,7 @@ from zombieland.units import CIVIL, SOLDER, ZOMBIE, Units
 
 MAP_1 = load_map(config.MAPS_DIR / "map_1.txt")
 OPEN = np.zeros((50, 50), dtype=np.uint8)
+OPEN[25, 25] = 1
 
 
 def make(tiles=OPEN, humans=(), zombies=()):
@@ -79,8 +80,10 @@ def test_flow_field_spreads_work_and_ends_up_exact(monkeypatch):
 # Spawning
 
 
-def test_spawning_accelerates():
-    spawner, units = ZombieSpawner(walkable_mask(MAP_1)), Units()
+def test_spawning_accelerates(monkeypatch):
+    monkeypatch.setattr(config, "ZOMBIE_SPAWN_RATE", 1)
+    monkeypatch.setattr(config, "ZOMBIE_SPAWN_RATE_GROWTH", 1 / 120)
+    spawner, units = ZombieSpawner(walkable_mask(MAP_1), 1), Units()
     spawner.use_field(distance_field(walkable_mask(MAP_1), np.array([[0, 0]])))
     rng = np.random.default_rng(0)
     counts = []
@@ -92,7 +95,7 @@ def test_spawning_accelerates():
 
 
 def test_many_zombies_can_spawn_in_one_step():
-    spawner, units = ZombieSpawner(walkable_mask(MAP_1)), Units()
+    spawner, units = ZombieSpawner(walkable_mask(MAP_1), 1), Units()
     spawner.use_field(distance_field(walkable_mask(MAP_1), np.array([[0, 0]])))
     spawner.spawn(units, 0, 1000.5, np.random.default_rng(0))
     assert units.count == 1000
@@ -121,6 +124,7 @@ def test_zombies_reach_a_human_from_everywhere(seed, monkeypatch):
     tiles = rng.choice(np.array([0, 5, 9], np.uint8), (30, 40), p=[0.7, 0.1, 0.2])
     tiles[10:20, 15:25] = 0  # room for the spawn
     tiles[:10, 20] = 0
+    tiles[15, 20] = 1
     monkeypatch.setattr(config, "UNITS_NUMBER_SOLDER", 1)
     monkeypatch.setattr(config, "UNITS_NUMBER_CIVIL", 1)
     monkeypatch.setattr(config, "SEPARATION_SPEED", 1e-9)
@@ -189,11 +193,12 @@ def test_who_pushes_whom():
     )
     run(simulation, 3)
     position = simulation.units.position
-    assert position[[0, 2, 3]].tolist() == [[100, 100], [200, 200], [201, 200]]
-    assert position[1, 0] - 100 > config.UNIT_SIZE * 0.95
+    for left, right in ((0, 1), (2, 3)):
+        assert position[right, 0] - position[left, 0] > config.UNIT_SIZE * 0.95
+        assert position[left, 0] < position[left, 1]  # both have moved
 
     simulation = make(OPEN, [(CIVIL, 100, 100)], [(101, 100)])
-    simulation._separate_soldiers()
+    simulation._separate_humans()
     assert simulation._pushes(np.array([1])).tolist() == [[0, 0]]
 
 

@@ -19,10 +19,14 @@ class TileType(NamedTuple):
     blocks_bullets: bool
 
 
+BASE = 1
+
 TILE_TYPES = {
     0: TileType("Space", config.COLOR_SPACE, True, False),
+    BASE: TileType("Base", config.COLOR_SPACE, True, False),
     3: TileType("Greenery", config.COLOR_GREENERY, True, False),
     5: TileType("Water", config.COLOR_WATER, False, False),
+    7: TileType("Wall", config.COLOR_WALL, False, False),
     9: TileType("Building", config.COLOR_BUILDING, False, True),
 }
 

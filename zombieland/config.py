@@ -9,8 +9,8 @@ RECORDS_FILE = _ROOT / "records.json"
 TILE_SIZE = 10
 UNIT_SIZE = 3
 
-# Units
-SOLDER_SPEED = 5
+# Units. Numbers, radii and spawn rates are for each base.
+SOLDER_SPEED = 7  # also civilians
 ZOMBIE_SPEED = 5
 UNITS_NUMBER_SOLDER = 10
 SOLDER_SPAWN_RADIUS_MIN = 50
@@ -19,7 +19,7 @@ UNITS_NUMBER_CIVIL = 10
 CIVIL_SPAWN_RADIUS_MIN = 0
 CIVIL_SPAWN_RADIUS_MAX = 50
 ZOMBIE_SPAWN_RATE = 1  # zombies/s at game start
-ZOMBIE_SPAWN_RATE_GROWTH = 1 / 60  # zombies/s added every second: 1 more every 2 minutes
+ZOMBIE_SPAWN_RATE_GROWTH = 1 / 60  # zombies/s added every second
 SEPARATION_SPEED = 2
 SEPARATION_MAX_NEIGHBOURS = 8  # per unit and grid row; keeps very dense crowds cheap
 
@@ -29,8 +29,8 @@ FLOW_FIELD_WORK_PER_STEP = 50_000  # roughly tiles; bigger maps take several ste
 ZOMBIE_CHASE_RANGE = 20  # within it, zombies walk straight at a human they can reach
 
 # Move orders
-ORDER_SPACING = 5  # distance between the places soldiers of one group take
-ORDER_DIRECT_RANGE = 200  # within it, soldiers look for a straight way to their place
+ORDER_SPACING = 5  # distance between the places units of one group take
+ORDER_DIRECT_RANGE = 200  # within it, units look for a straight way to their place
 
 # Combat
 SOLDER_RANGE = 80
@@ -69,6 +69,7 @@ COLOR_OUTSIDE = (0, 0, 0)
 COLOR_SPACE = (60, 60, 60)
 COLOR_GREENERY = (50, 130, 50)
 COLOR_WATER = (40, 90, 200)
+COLOR_WALL = (120, 120, 120)
 COLOR_BUILDING = (180, 180, 180)
 COLOR_SOLDER = (230, 40, 40)
 COLOR_CIVIL = (255, 255, 255)

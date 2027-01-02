@@ -24,16 +24,16 @@ from zombieland.tilemap import (
     tiles_at,
     walkable_mask,
 )
-from zombieland.units import CIVIL, SOLDER, ZOMBIE, Units
+from zombieland.units import SOLDER, ZOMBIE, Units
 
 STEP = 1 / config.SIM_TICK_RATE
-# A soldier covering less than this part of a step is blocked by an obstacle.
+# A unit covering less than this part of a step is blocked by an obstacle.
 _STUCK_FRACTION = 0.1
 
 
 @dataclass
 class MoveOrder:
-    """One RMB order; its soldiers share the distance field. Arrays have a row per soldier."""
+    """One RMB order; its units share the distance field. Arrays have a row per unit."""
 
     field: np.ndarray
     ids: np.ndarray
@@ -41,7 +41,7 @@ class MoveOrder:
     waypoints: np.ndarray
 
     def keep(self, mask: np.ndarray) -> None:
-        """Drop the soldiers for which the mask is False."""
+        """Drop the units for which the mask is False."""
         self.ids = self.ids[mask]
         self.targets = self.targets[mask]
         self.waypoints = self.waypoints[mask]
@@ -51,26 +51,31 @@ class Simulation:
     """The state of one game: time, units, bullets, selection and orders."""
 
     def __init__(self, tiles: np.ndarray, rng: np.random.Generator) -> None:
-        """Raises SpawnError if the starting units don't fit on the map."""
+        """Raises SpawnError if the map has no base or no room for the starting units."""
         self.walkable = walkable_mask(tiles)
         self._blocks_bullets = blocks_bullets_mask(tiles)
         self.units = Units()
         self.bullets = Bullets()
-        spawn_humans(tiles, self.units, rng)
-        self.selection = np.empty(0, dtype=np.int64)  # ids of the selected soldiers
+        base_count = spawn_humans(tiles, self.units, rng)
+        self.selection = np.empty(0, dtype=np.int64)  # ids of the selected humans
         self.orders: list[MoveOrder] = []
-        self.move_direction = (0, 0)  # direct control of the selected soldiers
+        self.move_direction = (0, 0)  # direct control of the selected humans
         self._rng = rng
         self._steps = 0
         self._unspent = 0.0
         self._flow = FlowField(self.walkable, self._human_tiles())
-        self._spawner = ZombieSpawner(self.walkable)
+        self._spawner = ZombieSpawner(self.walkable, base_count)
         self._spawner.use_field(self._flow.field)
 
     @property
     def time(self) -> float:
         """Simulation time in seconds; the survival time once the game is over."""
         return self._steps * STEP
+
+    @property
+    def spawn_rate(self) -> float:
+        """Zombies now appearing per second."""
+        return self._spawner.rate(self.time)
 
     @property
     def over(self) -> bool:
@@ -96,7 +101,7 @@ class Simulation:
         self._move_directly()
         for order in self.orders:
             self._follow(order)
-        self._separate_soldiers()
+        self._separate_humans()
         self.orders = [order for order in self.orders if len(order.ids)]
 
         if self._flow.update(self._human_tiles()):
@@ -110,24 +115,24 @@ class Simulation:
 
     # Selection
 
-    def soldiers_in_box(self, x1: float, y1: float, x2: float, y2: float) -> np.ndarray:
-        """Ids of the soldiers touched by the box with these opposite corners."""
+    def humans_in_box(self, x1: float, y1: float, x2: float, y2: float) -> np.ndarray:
+        """Ids of the soldiers and civilians touched by the box with these opposite corners."""
         half = config.UNIT_SIZE / 2
         low = np.array([min(x1, x2), min(y1, y2)]) - half
         high = np.array([max(x1, x2), max(y1, y2)]) + half
-        soldiers = self._soldiers()
-        position = self.units.position[soldiers]
-        return self.units.id[soldiers[((position >= low) & (position <= high)).all(axis=1)]]
+        humans = self._humans()
+        position = self.units.position[humans]
+        return self.units.id[humans[((position >= low) & (position <= high)).all(axis=1)]]
 
-    def soldier_at(self, x: float, y: float, radius: float) -> np.ndarray:
-        """Id of the soldier nearest to the point, or an empty array if none is in the radius."""
-        soldiers = self._soldiers()
-        distance = np.hypot(*(self.units.position[soldiers] - (x, y)).T)
+    def human_at(self, x: float, y: float, radius: float) -> np.ndarray:
+        """Id of the human nearest to the point, or an empty array if none is in the radius."""
+        humans = self._humans()
+        distance = np.hypot(*(self.units.position[humans] - (x, y)).T)
         nearest = np.argsort(distance)[:1]
-        return self.units.id[soldiers[nearest[distance[nearest] <= radius]]]
+        return self.units.id[humans[nearest[distance[nearest] <= radius]]]
 
     def select(self, ids: np.ndarray, modify: bool = False) -> None:
-        """Select these soldiers only. With modify, add them, or remove them if all are selected."""
+        """Select these humans only. With modify, add them, or remove them if all are selected."""
         if not modify:
             self.selection = ids
         elif np.isin(ids, self.selection).all():
@@ -138,7 +143,7 @@ class Simulation:
     # Movement
 
     def order_move(self, x: float, y: float) -> None:
-        """Send the selected soldiers to a place. Ignored if it isn't walkable."""
+        """Send the selected humans to a place. Ignored if it isn't walkable."""
         goal = tiles_at(np.array([[x, y]]))
         row, col = goal[0]
         rows, cols = self.walkable.shape
@@ -185,7 +190,7 @@ class Simulation:
         return places[humans]
 
     def _cancel_orders(self, ids: np.ndarray) -> None:
-        """Take these soldiers out of their orders; step() removes the empty orders."""
+        """Take these units out of their orders; step() removes the empty orders."""
         for order in self.orders:
             order.keep(~np.isin(order.ids, ids))
 
@@ -196,38 +201,38 @@ class Simulation:
             return
         self._cancel_orders(self.selection)
         direction *= config.SOLDER_SPEED * STEP / np.hypot(*direction)
-        soldiers = self.units.indices(self.selection)
-        self._move(soldiers, np.broadcast_to(direction, (len(soldiers), 2)))
+        movers = self.units.indices(self.selection)
+        self._move(movers, np.broadcast_to(direction, (len(movers), 2)))
 
     def _follow(self, order: MoveOrder) -> None:
-        """Move an order's soldiers to their waypoints, then pick new ones or finish."""
+        """Move an order's units to their waypoints, then pick new ones or finish."""
         position = self.units.position
-        soldiers = self.units.indices(order.ids)
-        offsets = order.waypoints - position[soldiers]
+        movers = self.units.indices(order.ids)
+        offsets = order.waypoints - position[movers]
         distance = np.hypot(offsets[:, 0], offsets[:, 1])
         reach = config.SOLDER_SPEED * STEP
         scale = reach / np.maximum(distance, reach)  # 1 when the waypoint is within reach
-        before = position[soldiers]
-        self._move(soldiers, offsets * scale[:, None])
+        before = position[movers]
+        self._move(movers, offsets * scale[:, None])
 
         arrived = distance <= reach
         finished = arrived & (order.waypoints == order.targets).all(axis=1)
         # Being pushed aside can leave an obstacle in the way; then look for a new waypoint.
-        moved = np.hypot(*(position[soldiers] - before).T)
+        moved = np.hypot(*(position[movers] - before).T)
         stuck = ~arrived & (moved < reach * _STUCK_FRACTION)
         turning = np.flatnonzero((arrived & ~finished) | stuck)
         if not len(turning) and not finished.any():
             return
         order.waypoints[turning] = next_waypoints(
-            self.walkable, order.field, position[soldiers[turning]], order.targets[turning]
+            self.walkable, order.field, position[movers[turning]], order.targets[turning]
         )
         order.keep(~finished)
 
-    def _separate_soldiers(self) -> None:
-        """Push overlapping soldiers apart and away from civilians, who never move."""
+    def _separate_humans(self) -> None:
+        """Push overlapping soldiers and civilians apart."""
         humans = self._humans()
         pushes = self._pushes(humans)
-        pushed = pushes.any(axis=1) & (self.units.type[humans] != CIVIL)
+        pushed = pushes.any(axis=1)
         self._move(humans[pushed], pushes[pushed])
 
     def _pushes(self, indices: np.ndarray) -> np.ndarray:
